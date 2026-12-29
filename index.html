@@ -132,6 +132,23 @@ const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+
 const money=c=>(c<0?"-":"")+"RM "+(Math.abs(c)/100).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const el=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 
+// iOS Safari / standalone PWA friendly JSON export.
+async function downloadBlob(filename, blob){
+  const file = new File([blob], filename, {type: blob.type || "application/octet-stream"});
+  if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+    await navigator.share({files:[file], title: filename});
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 60000);
+}
 let items=new Map(),budget=0,accounts=[],transfers=[],month=today().slice(0,7),type="out",cat="餐饮",editing=null,dateTouched=false,col=null,ready=false,armed=false,busy=false,statsType="out",statsCategory=null;
 const LS="jizhang-v1", FLS="jizhang-finance-v1", ALS="jizhang-accounts-v1", TLS="jizhang-transfers-v1";
 function say(t,err){$("msg").textContent=t;$("msg").className="msg"+(err?" err":"")}
@@ -374,9 +391,18 @@ loadFinance();reset();setType("out");$("transferDate").value=today();render();re
     const legacy={items:[...items],budget};
     return {format:"monthly-budget-backup",version:4,exportedAt:new Date().toISOString(),legacy,accounts,transfers,accountTypes,categories:CATS};
   }
-  $("backupJson").onclick=()=>{
-    try{const payload=backupPayload();downloadBlob("记账本备份-"+today()+".json",new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));$("backupMsg").textContent="JSON 备份已生成。请保存到 iCloud Drive 或 Files。"}
-    catch(e){$("backupMsg").textContent="备份失败，请稍后再试。"}
+  $("backupJson").onclick=async()=>{
+    const button=$("backupJson");button.disabled=true;
+    try{
+      const payload=backupPayload();
+      const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+      await downloadBlob("记账本备份-"+today()+".json",blob);
+      $("backupMsg").textContent="已准备 JSON 备份。请在分享菜单选择「储存到文件」保存到 iCloud Drive 或 On My iPhone。";
+      $("backupMsg").className="msg";
+    }catch(e){
+      $("backupMsg").textContent=e?.name==="AbortError"?"已取消备份。":"备份失败："+(e?.message||"无法打开 iPhone 分享／下载功能，请稍后再试。");
+      $("backupMsg").className="msg err";
+    }finally{button.disabled=false}
   };
   $("restoreJson").onclick=()=>$("restoreFile").click();
   $("restoreFile").onchange=async e=>{
