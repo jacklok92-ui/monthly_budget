@@ -68,7 +68,7 @@ form{display:flex;flex-direction:column;gap:10px}
     <form id="accountForm" style="margin-top:12px">
       <input id="accountName" maxlength="40" placeholder="账户名称，例如 Maybank" required>
       <div class="formgrid"><select id="accountKind" aria-label="账户类型"></select><input id="openingBalance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="初始余额 RM" required></div>
-      <p class="msg">初始余额是开始使用本账本当天的余额。资产填现有余额；负债填目前欠款金额。</p><details><summary style="cursor:pointer">＋ 自定义账户类型</summary><div id="accountTypeForm" style="margin-top:10px"><input id="newAccountTypeName" maxlength="24" placeholder="新类型名称，例如 定期存款 / 房贷" required><div class="formgrid"><select id="newAccountTypeGroup" aria-label="类型归属"><option value="asset">资产</option><option value="liability">负债</option></select><button class="primary" id="addAccountType" type="button">增加类型</button></div><p class="msg">自定义类型会归入资产或负债，并按类型分组显示。</p></div></details>
+      <p class="msg">初始余额是开始使用本账本当天的余额。资产填现有余额；负债填目前欠款金额。</p><details><summary style="cursor:pointer">＋ 自定义账户类型</summary><div id="accountTypeForm" style="margin-top:10px"><input id="newAccountTypeName" maxlength="24" placeholder="新类型名称，例如 定期存款 / 房贷"><div class="formgrid"><select id="newAccountTypeGroup" aria-label="类型归属"><option value="asset">资产</option><option value="liability">负债</option></select><button class="primary" id="addAccountType" type="button">增加类型</button></div><p class="msg">自定义类型会归入资产或负债，并按类型分组显示。</p></div></details>
       <button class="primary" type="submit">新增账户</button><p class="msg" id="accountFormMsg" role="status" aria-live="polite"></p>
     </form>
   </details>
