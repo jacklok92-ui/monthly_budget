@@ -69,7 +69,7 @@ form{display:flex;flex-direction:column;gap:10px}
       <input id="accountName" maxlength="40" placeholder="账户名称，例如 Maybank" required>
       <div class="formgrid"><select id="accountKind" aria-label="账户类型"></select><input id="openingBalance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="初始余额 RM" required></div>
       <p class="msg">初始余额是开始使用本账本当天的余额。资产填现有余额；负债填目前欠款金额。</p><details><summary style="cursor:pointer">＋ 自定义账户类型</summary><div id="accountTypeForm" style="margin-top:10px"><input id="newAccountTypeName" maxlength="24" placeholder="新类型名称，例如 定期存款 / 房贷" required><div class="formgrid"><select id="newAccountTypeGroup" aria-label="类型归属"><option value="asset">资产</option><option value="liability">负债</option></select><button class="primary" id="addAccountType" type="button">增加类型</button></div><p class="msg">自定义类型会归入资产或负债，并按类型分组显示。</p></div></details>
-      <button class="primary" type="submit">新增账户</button>
+      <button class="primary" type="submit">新增账户</button><p class="msg" id="accountFormMsg" role="status" aria-live="polite"></p>
     </form>
   </details>
   <details style="margin-top:10px"><summary style="cursor:pointer">账户管理说明</summary><p class="msg">账户余额由初始余额、收入、支出及转账自动计算。信用卡和贷款余额代表尚欠金额；偿还贷款时，转账金额请填写本金部分，利息另记为支出。旧交易不会自动归入新账户。</p></details>
@@ -346,12 +346,14 @@ $("addAccountType").onclick=()=>{const name=$("newAccountTypeName").value.trim()
   if(!saveFinance()){accountTypes.pop();say("类型没有保存成功，请稍后再试。",true);return}
   $("newAccountTypeName").value="";renderAccounts();say("自定义账户类型已增加。");
 };
-$("accountForm").onsubmit=e=>{e.preventDefault();const name=$("accountName").value.trim(),kind=$("accountKind").value,cents=Math.round(Number($("openingBalance").value)*100);
-  if(!name||!Number.isFinite(cents)||cents<0){say("请填写账户名称和有效的初始余额。",true);return}
-  if(accounts.some(a=>a.name.toLowerCase()===name.toLowerCase())){say("已有同名账户，请换一个名称。",true);return}
-  accounts.push({id:"a_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,kind,openingCents:cents,createdAt:Date.now()});
-  if(!saveFinance()){accounts.pop();say("账户没有保存成功，储存空间可能不足。",true);return}
-  $("accountForm").reset();renderAccounts();say("账户已新增。请确认初始余额正确。");
+$("accountForm").onsubmit=e=>{e.preventDefault();const name=$("accountName").value.trim(),kind=$("accountKind").value,cents=Math.round(Number($("openingBalance").value)*100),msg=$("accountFormMsg");
+  const show=(text,error=false)=>{msg.textContent=text;msg.className="msg"+(error?" err":"")};
+  if(!name||!kind||!Number.isFinite(cents)||cents<0){show("请填写账户名称、选择账户类型，并输入有效的初始余额。",true);return}
+  if(accounts.some(a=>a.name.trim().toLowerCase()===name.toLowerCase())){show("新增失败：已有一个叫「"+name+"」的账户。请换一个名称，或到账户管理编辑现有账户。",true);return}
+  const account={id:"a_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,kind,openingCents:cents,createdAt:Date.now()};
+  accounts.push(account);
+  if(!saveFinance()){accounts.pop();show("账户没有保存成功，可能是手机储存空间不足。请稍后再试。",true);return}
+  $("accountForm").reset();renderAccounts();show("「"+name+"」已成功新增。"); 
 };
 $("transferForm").onsubmit=e=>{e.preventDefault();const fromId=$("transferFrom").value,toId=$("transferTo").value,cents=Math.round(Number($("transferAmount").value)*100),date=$("transferDate").value||today();
   const from=accounts.find(a=>a.id===fromId),to=accounts.find(a=>a.id===toId);
