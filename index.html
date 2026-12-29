@@ -4,7 +4,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
-/* 布局：单列。月份与结余 → 记一笔 → 分类支出 → 明细 */
+/* Layout: overview, accounts, transactions, categories, ledger */
 :root{--bg:#eef3f1;--card:#fff;--fg:#14241f;--muted:#5d716a;--line:#d5e0dc;--accent:#0b6e5a;--on:#fff;--out:#b4432f;--in:#0b6e5a;--soft:#e2ece9}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1513;--card:#17211e;--fg:#e4eeea;--muted:#90a69e;--line:#283632;--accent:#4cc3a5;--on:#06231c;--out:#f08c76;--in:#4cc3a5;--soft:#20302b;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0e1513;--card:#17211e;--fg:#e4eeea;--muted:#90a69e;--line:#283632;--accent:#4cc3a5;--on:#06231c;--out:#f08c76;--in:#4cc3a5;--soft:#20302b;color-scheme:dark}
@@ -39,11 +39,15 @@ form{display:flex;flex-direction:column;gap:10px}
 .msg{font-size:13px;color:var(--muted);margin:0}
 .msg.err{color:var(--out)}
 .stat{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.categoryItem{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 2px}
+.categoryItem[aria-pressed="true"]{background:var(--soft);border-radius:10px;padding:12px}
+.categoryItem .row{gap:8px}
+.categoryItem b{white-space:nowrap}
 .day{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line);padding:10px 0 4px}
 .tx{display:flex;width:100%;gap:10px;justify-content:space-between;text-align:left;border:0;border-radius:0;padding:10px 0}
 .tx span{min-width:0;overflow-wrap:anywhere}.tx small{display:block;color:var(--muted)}
 .tx b{white-space:nowrap}
-.backup-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.backup-actions button{width:100%}.backup-note{font-size:12px;color:var(--muted);margin:8px 0 0}.backup-history{display:flex;flex-direction:column;gap:8px;margin-top:10px}.backup-entry{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;border-top:1px solid var(--line);padding-top:8px}.backup-entry button{white-space:nowrap;font-size:12px}.backup-preview{font-size:13px;color:var(--muted);margin:8px 0}
+.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.account{padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}.account small{display:block;color:var(--muted)}.account b{display:block;overflow-wrap:anywhere}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.formgrid>*{min-width:0}.pill{font-size:12px;color:var(--muted)}
 </style>
 <main>
 <section class="card">
@@ -55,36 +59,51 @@ form{display:flex;flex-direction:column;gap:10px}
   <div class="row" style="margin-top:10px"><input id="budget" type="number" inputmode="decimal" min="0" step="0.01" placeholder="每月预算 (RM)" aria-label="每月预算"><button id="saveBudget" style="white-space:nowrap">设预算</button></div>
 </section>
 
+<section class="card" id="accountsPanel">
+  <div class="row"><h2 style="margin:0">账户与净资产</h2><span class="pill">自动追踪余额</span></div>
+  <div class="io" style="margin-top:8px"><div><span>资产总额</span><b id="assetsTotal" class="num"></b></div><div><span>负债总额</span><b id="liabilitiesTotal" class="num out"></b></div></div>
+  <div class="row" style="margin-top:12px"><span>净资产 Net Worth</span><b id="netWorth" class="num"></b></div>
+  <div id="accountList" class="account-grid" style="margin-top:12px"></div>
+  <details style="margin-top:14px"><summary style="cursor:pointer">＋ 新增账户</summary>
+    <form id="accountForm" style="margin-top:12px">
+      <input id="accountName" maxlength="40" placeholder="账户名称，例如 Maybank" required>
+      <div class="formgrid"><select id="accountKind" aria-label="账户类型"><option value="bank">银行账户</option><option value="cash">现金</option><option value="ewallet">电子钱包</option><option value="credit">信用卡（负债）</option><option value="loan">贷款（负债）</option><option value="investment">投资账户</option></select><input id="openingBalance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="初始余额 RM" required></div>
+      <p class="msg">初始余额是开始使用本账本当天的余额。资产填现有余额；信用卡和贷款填目前欠款金额。</p>
+      <button class="primary" type="submit">新增账户</button>
+    </form>
+  </details>
+  <details style="margin-top:10px"><summary style="cursor:pointer">账户管理说明</summary><p class="msg">账户余额由初始余额、收入、支出及转账自动计算。信用卡和贷款余额代表尚欠金额；偿还贷款时，转账金额请填写本金部分，利息另记为支出。旧交易不会自动归入新账户。</p></details>
+</section>
+<section class="card" id="transferPanel">
+  <div class="row"><h2 style="margin:0">账户转账</h2><span class="pill">不计入收入／支出</span></div>
+  <form id="transferForm" style="margin-top:12px">
+    <div class="formgrid"><select id="transferFrom" required aria-label="转出账户"><option value="">转出账户</option></select><select id="transferTo" required aria-label="转入账户"><option value="">转入账户</option></select></div>
+    <input id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="转账金额 RM" required>
+    <div class="formgrid"><input id="transferDate" type="date" required><input id="transferNote" maxlength="80" placeholder="备注（可不填）"></div>
+    <button class="primary" type="submit">确认转账</button>
+    <p class="msg" id="transferMsg" role="status"></p>
+  </form>
+  <div style="margin-top:14px"><h2>最近转账</h2><div id="transferList"></div></div>
+</section>
 <section class="card">
   <form id="form" novalidate>
     <div class="seg"><button type="button" id="tOut" aria-pressed="true">支出</button><button type="button" id="tIn" aria-pressed="false">收入</button></div>
     <input id="amount" class="num" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-label="金额 (RM)">
     <div id="cats" class="cats"></div>
-    <div class="two"><input id="date" type="date" aria-label="日期"><input id="note" maxlength="80" placeholder="备注（可不填）" aria-label="备注"></div>
+    <select id="transactionAccount" aria-label="使用账户"><option value="">选择账户（新增账户后必选）</option></select><div class="two"><input id="date" type="date" aria-label="日期"><input id="note" maxlength="80" placeholder="备注（可不填）" aria-label="备注"></div>
     <button class="primary" id="submit">记一笔</button>
     <div class="row" id="editRow" hidden><button type="button" id="cancel">取消修改</button><button type="button" id="del" class="out">删除这笔</button></div>
     <p class="msg" id="msg" role="status">正在载入记录…</p>
   </form>
 </section>
 
-<section class="card"><h2>支出分类</h2><div id="stats"></div></section>
-<section class="card"><div class="row"><h2>明细</h2><button id="export" hidden>导出 CSV</button></div><div id="list"></div></section>
-<section class="card" id="backupCentre">
-  <h2>备份与恢复</h2>
-  <p class="msg">完整备份包含所有收入、支出和预算。建议每星期保存一份 JSON 到 iCloud Drive。</p>
-  <div class="backup-actions">
-    <button type="button" class="primary" id="exportJson">导出完整备份</button>
-    <button type="button" id="chooseBackup">导入备份</button>
-  </div>
-  <input id="backupFile" type="file" accept=".json,application/json" hidden>
-  <p id="backupPreview" class="backup-preview" hidden></p>
-  <div class="backup-actions" id="restoreActions" hidden>
-    <button type="button" id="mergeBackup">合并记录</button>
-    <button type="button" id="replaceBackup">完整恢复</button>
-  </div>
-  <p id="backupStatus" class="backup-note" role="status">本地自动快照会保留最近 7 份；请另外保存 JSON 到 iCloud Drive。</p>
-  <div id="backupHistory" class="backup-history"></div>
+<section class="card">
+  <div class="row"><h2 style="margin:0">分类统计</h2><span class="msg" id="statsHint">点击分类查看明细</span></div>
+  <div class="seg" style="margin:12px 0"><button type="button" id="statsOut" aria-pressed="true">支出分类</button><button type="button" id="statsIn" aria-pressed="false">收入分类</button></div>
+  <div id="stats"></div>
+  <div id="categoryDetail" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"></div>
 </section>
+<section class="card"><div class="row"><h2>明细</h2><button id="export" hidden>导出 CSV</button></div><div id="list"></div></section>
 </main>
 <script>
 const CATS={out:["餐饮","交通","购物","日用","住房","水电网","娱乐","医疗","教育","人情","旅行","其他"],in:["工资","奖金","兼职","投资","红包","退款","其他"]};
@@ -94,36 +113,61 @@ const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+
 const money=c=>(c<0?"-":"")+"RM "+(Math.abs(c)/100).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const el=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 
-let items=new Map(),budget=0,month=today().slice(0,7),type="out",cat="餐饮",editing=null,dateTouched=false,col=null,ready=false,armed=false,busy=false;
-const LS="jizhang-v1";
-const BACKUP_DB="jizhang-backups-v1",BACKUP_STORE="snapshots",BACKUP_FALLBACK="jizhang-backup-snapshots-v1";
-let pendingBackup=null;
-function backupPayload(){return {items:[...items],budget};}
-function openBackupDB(){return new Promise((resolve,reject)=>{if(!("indexedDB" in window))return reject(new Error("IndexedDB unavailable"));const req=indexedDB.open(BACKUP_DB,1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(BACKUP_STORE))db.createObjectStore(BACKUP_STORE,{keyPath:"id"})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error("IndexedDB error"))})}
-async function readSnapshots(){try{const db=await openBackupDB();return await new Promise((resolve,reject)=>{const tx=db.transaction(BACKUP_STORE,"readonly"),req=tx.objectStore(BACKUP_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}catch(e){try{return JSON.parse(localStorage.getItem(BACKUP_FALLBACK)||"[]")}catch(_){return []}}}
-async function saveSnapshot(reason){const data=backupPayload();if(!data.items.length&&!data.budget)return false;const snap={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),createdAt:new Date().toISOString(),reason:reason||"自动备份",data};try{const db=await openBackupDB();await new Promise((resolve,reject)=>{const tx=db.transaction(BACKUP_STORE,"readwrite"),store=tx.objectStore(BACKUP_STORE);store.put(snap);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)});const all=(await readSnapshots()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));if(all.length>7)await new Promise((resolve,reject)=>{const tx=db.transaction(BACKUP_STORE,"readwrite"),store=tx.objectStore(BACKUP_STORE);all.slice(7).forEach(x=>store.delete(x.id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});db.close()}catch(e){try{const all=JSON.parse(localStorage.getItem(BACKUP_FALLBACK)||"[]");all.unshift(snap);localStorage.setItem(BACKUP_FALLBACK,JSON.stringify(all.slice(0,3)))}catch(_){return false}}renderBackupHistory();return true}
-function validBackup(obj){if(!obj||obj.app!=="monthly-budget"||!obj.data||!Array.isArray(obj.data.items)||!Number.isFinite(Number(obj.data.budget)))return false;return obj.data.items.every(pair=>Array.isArray(pair)&&pair.length===2&&typeof pair[0]==="string"&&pair[1]&&["in","out"].includes(pair[1].type)&&Number.isFinite(Number(pair[1].cents))&&typeof pair[1].date==="string")}
-function downloadJson(){const payload={app:"monthly-budget",schemaVersion:1,exportedAt:new Date().toISOString(),data:backupPayload()};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="monthly-budget-backup-"+today()+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);$("backupStatus").textContent="完整 JSON 已生成。请在 Safari 下载项目中确认文件，并保存到 iCloud Drive / Files。"}
-async function renderBackupHistory(){const box=$("backupHistory");if(!box)return;box.textContent="";const all=(await readSnapshots()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));if(!all.length){box.append(el("p","backup-note","尚无自动快照；有记录后会自动建立。"));return}for(const snap of all.slice(0,7)){const row=el("div","backup-entry"),info=el("span",null,new Date(snap.createdAt).toLocaleString("zh-MY")+" · "+(snap.data?.items?.length||0)+" 笔"),btn=el("button",null,"恢复此快照");btn.type="button";btn.onclick=()=>restoreSnapshot(snap);row.append(info,btn);box.append(row)}}
-async function restoreSnapshot(snap){if(!confirm("先建立当前数据快照，再恢复这份本地备份？"))return;await saveSnapshot("恢复前保护快照");items=new Map(snap.data.items);budget=Number(snap.data.budget)||0;if(!localSave()){say("恢复失败：本机储存空间不足。",true);return}$("budget").value=budget?(budget/100).toFixed(2):"";render();say("已恢复本地快照");$("backupStatus").textContent="已恢复快照。建议立即导出一份 JSON 到 iCloud Drive。"}
-async function applyImportedBackup(mode){if(!pendingBackup)return;await saveSnapshot("导入前保护快照");const incoming=new Map(pendingBackup.data.items);if(mode==="replace"){if(!confirm("完整恢复会用备份内容替换当前所有记录及预算。已先建立本地保护快照。确定继续？"))return;items=incoming;budget=Number(pendingBackup.data.budget)||0}else{for(const [id,t] of incoming)if(!items.has(id))items.set(id,t);if(!budget)budget=Number(pendingBackup.data.budget)||0}if(!localSave()){say("恢复失败：本机储存空间不足，原数据可能未写入。",true);return}$("budget").value=budget?(budget/100).toFixed(2):"";pendingBackup=null;$("backupPreview").hidden=true;$("restoreActions").hidden=true;$("backupFile").value="";render();say(mode==="replace"?"完整恢复成功":"合并完成（重复 ID 已跳过）");$("backupStatus").textContent="恢复完成。请再导出一份 JSON 保存到 iCloud Drive。"}
+let items=new Map(),budget=0,accounts=[],transfers=[],month=today().slice(0,7),type="out",cat="餐饮",editing=null,dateTouched=false,col=null,ready=false,armed=false,busy=false,statsType="out",statsCategory=null;
+const LS="jizhang-v1", FLS="jizhang-finance-v1", ALS="jizhang-accounts-v1", TLS="jizhang-transfers-v1";
 function say(t,err){$("msg").textContent=t;$("msg").className="msg"+(err?" err":"")}
 
 function localSave(){try{localStorage.setItem(LS,JSON.stringify({items:[...items],budget}));return true}catch(e){return false}}
 async function put(id,data){
-  if(!col)await saveSnapshot("修改前自动快照");
   if(col){await col.doc(id).set(data)}
   if(id==="budget")budget=data.cents;else items.set(id,data);
   if(!col&&!localSave())throw new Error("storage");
   render();
 }
 async function remove(id){
-  if(!col)await saveSnapshot("删除前自动快照");
   if(col)await col.doc(id).delete();
   items.delete(id);
   if(!col&&!localSave())throw new Error("storage");
   render();
 }
+
+
+function saveFinance(){
+  try{localStorage.setItem(FLS,JSON.stringify({accounts,transfers}));return true}catch(e){return false}
+}
+const liability=a=>a.kind==="credit"||a.kind==="loan";
+function accountBalance(a){
+  let value=a.openingCents||0;
+  for(const t of items.values()) if(t.accountId===a.id){
+    if(liability(a)) value += t.type==="out" ? t.cents : -t.cents;
+    else value += t.type==="in" ? t.cents : -t.cents;
+  }
+  for(const t of transfers){
+    if(t.fromId===a.id) value-=t.cents;
+    if(t.toId===a.id) value+=liability(a)?-t.cents:t.cents;
+  }
+  return value;
+}
+function renderAccounts(){
+  const list=$("accountList");list.textContent="";
+  let assets=0,liabs=0;
+  for(const a of accounts){const bal=accountBalance(a);if(liability(a))liabs+=bal;else assets+=bal;
+    const card=el("div","account"),name=el("strong",null,a.name),kind=el("small",null,({bank:"银行账户",cash:"现金",ewallet:"电子钱包",credit:"信用卡负债",loan:"贷款负债",investment:"投资账户"})[a.kind]);
+    const amount=el("b","num",money(Math.abs(bal)));amount.style.color=liability(a)?"var(--out)":"var(--in)";
+    card.append(name,kind,amount);list.append(card);
+  }
+  if(!accounts.length)list.append(el("p","msg","还没有账户。请先新增你的银行、现金或其他账户。"));
+  $("assetsTotal").textContent=money(assets);$("liabilitiesTotal").textContent=money(liabs);$("netWorth").textContent=money(assets-liabs);$("netWorth").style.color=assets-liabs<0?"var(--out)":"var(--in)";
+  for(const id of ["transactionAccount","transferFrom","transferTo"]){const sel=$(id),old=sel.value;sel.textContent="";const first=el("option",null,id==="transactionAccount"?"选择账户":id==="transferFrom"?"转出账户":"转入账户");first.value="";sel.append(first);
+    for(const a of accounts){const o=el("option",null,a.name+" · "+(liability(a)?"负债":"资产"));o.value=a.id;sel.append(o)}
+    if(accounts.some(a=>a.id===old))sel.value=old;
+  }
+  const history=$("transferList");history.textContent="";
+  const recent=[...transfers].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at).slice(0,8);
+  if(!recent.length)history.append(el("p","msg","还没有转账记录。"));
+  for(const t of recent){const from=accounts.find(a=>a.id===t.fromId),to=accounts.find(a=>a.id===t.toId),line=el("div","tx");line.append(el("span",null,(from?.name||"未知账户")+" → "+(to?.name||"未知账户")+" · "+t.date),el("b","num",money(t.cents)));history.append(line)}
+}
+function loadFinance(){try{const f=JSON.parse(localStorage.getItem(FLS)||"null");accounts=f?.accounts??JSON.parse(localStorage.getItem(ALS)||"[]");transfers=f?.transfers??JSON.parse(localStorage.getItem(TLS)||"[]");if(!Array.isArray(accounts))accounts=[];if(!Array.isArray(transfers))transfers=[]}catch(e){accounts=[];transfers=[]}}
 
 function renderCats(){
   const box=$("cats");box.textContent="";
@@ -144,26 +188,62 @@ function render(){
     bv.append(bar,el("p","msg"+(left<0?" err":""),left<0?"已超出预算 "+money(-left):"预算 "+money(budget)+"，还剩 "+money(left)))}
 
   const s=$("stats");s.textContent="";
-  const sorted=Object.entries(by).sort((a,b)=>b[1]-a[1]);
-  if(!sorted.length)s.append(el("p","msg","记下支出后，这里会显示钱花在哪里。"));
-  for(const [name,v] of sorted){const w=el("div","stat"),r=el("div","row");r.append(el("span",null,name+" · "+Math.round(v/exp*100)+"%"),el("span","num",money(v)));
-    const bar=el("div","bar"),i=el("i");i.style.width=(v/sorted[0][1]*100)+"%";bar.append(i);w.append(r,bar);s.append(w)}
+  const detail=$("categoryDetail");
+  $("statsOut").setAttribute("aria-pressed",statsType==="out");
+  $("statsIn").setAttribute("aria-pressed",statsType==="in");
+  const typedRows=rows.filter(([,t])=>t.type===statsType);
+  const byCategory={};
+  for(const [,t] of typedRows){const v=byCategory[t.cat]||(byCategory[t.cat]={cents:0,count:0});v.cents+=t.cents;v.count++}
+  const sorted=Object.entries(byCategory).sort((a,b)=>b[1].cents-a[1].cents);
+  const total=sorted.reduce((sum,[,v])=>sum+v.cents,0);
+  if(!sorted.length)s.append(el("p","msg",statsType==="out"?"这个月还没有支出记录。":"这个月还没有收入记录。"));
+  for(const [name,v] of sorted){
+    const button=el("button","categoryItem");
+    button.type="button";
+    button.setAttribute("aria-pressed",statsCategory===name);
+    const top=el("div","row");
+    top.append(el("span",null,name+" · "+v.count+" 笔"),el("b","num",money(v.cents)));
+    const bar=el("div","bar"),i=el("i");
+    i.style.width=(total?v.cents/total*100:0)+"%";
+    bar.append(i);button.append(top,bar);
+    button.onclick=()=>{statsCategory=name;render()};
+    s.append(button);
+  }
+  detail.textContent="";
+  if(statsCategory && byCategory[statsCategory]){
+    detail.hidden=false;
+    const head=el("div","row");
+    const title=el("strong",null,statsCategory+" · "+(statsType==="out"?"支出":"收入")+"明细");
+    const close=el("button",null,"关闭");
+    close.type="button";close.onclick=()=>{statsCategory=null;render()};
+    head.append(title,close);detail.append(head);
+    const selected=typedRows.filter(([,t])=>t.cat===statsCategory).sort((a,b)=>b[1].date.localeCompare(a[1].date)||b[1].at-a[1].at);
+    for(const [id,t] of selected){
+      const item=el("button","tx");item.type="button";
+      const left=el("span",null,t.date);
+      const acct=accounts.find(a=>a.id===t.accountId);if(acct)left.append(el("small",null,acct.name));
+      if(t.note)left.append(el("small",null,t.note));
+      item.append(left,el("b","num "+t.type,(t.type==="in"?"+":"-")+money(t.cents)));
+      item.onclick=()=>edit(id);detail.append(item);
+    }
+  }else detail.hidden=true;
 
   const l=$("list");l.textContent="";
   if(!rows.length)l.append(el("p","msg","这个月还没有记录。在上面输入金额，按“记一笔”。"));
   let last="";
   for(const [id,t] of rows){
     if(t.date!==last){last=t.date;const d=new Date(t.date+"T00:00");const h=el("div","day");h.append(el("span",null,(d.getMonth()+1)+"月"+d.getDate()+"日 周"+"日一二三四五六"[d.getDay()]));l.append(h)}
-    const b=el("button","tx"),left=el("span",null,t.cat);b.type="button";if(t.note)left.append(el("small",null,t.note));
+    const b=el("button","tx"),left=el("span",null,t.cat);b.type="button";const acct=accounts.find(a=>a.id===t.accountId);if(acct)left.append(el("small",null,acct.name));if(t.note)left.append(el("small",null,t.note));
     b.append(left,el("b","num "+t.type,(t.type==="in"?"+":"-")+money(t.cents)));
     b.onclick=()=>edit(id);l.append(b);
   }
+  renderAccounts();
 }
 
 function disarm(){armed=false;$("del").textContent="删除这笔"}
 function edit(id){
   const t=items.get(id);editing=id;disarm();setType(t.type,t.cat);
-  $("amount").value=(t.cents/100).toFixed(2);$("date").value=t.date;$("note").value=t.note;
+  $("amount").value=(t.cents/100).toFixed(2);$("transactionAccount").value=t.accountId||"";$("date").value=t.date;$("note").value=t.note;
   $("submit").textContent="保存修改";$("editRow").hidden=false;say("正在修改一笔记录");
   $("form").scrollIntoView({behavior:"smooth",block:"center"});
 }
@@ -182,7 +262,10 @@ $("form").onsubmit=e=>{e.preventDefault();
   if(!(cents>0)||cents>1e12){say("请输入大于 0 的金额。",true);return}
   const id=editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   const date=(editing||dateTouched)&&$("date").value?$("date").value:today();
-  const data={type,cat,cents,date,note:$("note").value.trim(),at:editing?items.get(editing).at:Date.now()};
+  const accountId=$("transactionAccount").value;
+  if(accounts.length&&!accountId){say("请先选择这笔交易使用的账户。",true);return}
+  if(accountId && !accounts.some(a=>a.id===accountId)){say("账户不存在，请重新选择。",true);return}
+  const data={type,cat,cents,date,note:$("note").value.trim(),accountId:accountId||null,at:editing?items.get(editing).at:Date.now()};
   run(async()=>{await put(id,data);month=date.slice(0,7);reset();render()},"已保存 "+money(cents));
 };
 $("del").onclick=()=>{
@@ -195,14 +278,34 @@ $("date").onchange=()=>{dateTouched=true};
 $("saveBudget").onclick=()=>{const c=Math.round(parseFloat($("budget").value||"0")*100);if(!(c>=0)){say("预算金额不正确。",true);return}run(()=>put("budget",{cents:c}),c?"预算已设定":"预算已取消")};
 function shift(n){const [y,m]=month.split("-").map(Number);const d=new Date(y,m-1+n,1);month=d.getFullYear()+"-"+pad(d.getMonth()+1);render()}
 $("prev").onclick=()=>shift(-1);$("next").onclick=()=>shift(1);
+$("statsOut").onclick=()=>{statsType="out";statsCategory=null;render()};
+$("statsIn").onclick=()=>{statsType="in";statsCategory=null;render()};
 
-reset();setType("out");render();
-$("exportJson").onclick=downloadJson;
-$("chooseBackup").onclick=()=>$("backupFile").click();
-$("backupFile").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const obj=JSON.parse(await file.text());if(!validBackup(obj))throw new Error("invalid");pendingBackup=obj;$("backupPreview").hidden=false;$("backupPreview").textContent="备份时间："+(obj.exportedAt||"未知")+"；记录："+obj.data.items.length+" 笔；预算：RM "+(Number(obj.data.budget||0)/100).toFixed(2)+"。请选择合并或完整恢复。";$("restoreActions").hidden=false;$("backupStatus").textContent="已读取备份文件，尚未修改现有数据。"}catch(err){pendingBackup=null;$("restoreActions").hidden=true;$("backupPreview").hidden=true;$("backupStatus").textContent="无法读取：这不是有效的 Monthly Budget JSON 备份。"}};
-$("mergeBackup").onclick=()=>applyImportedBackup("merge");
-$("replaceBackup").onclick=()=>applyImportedBackup("replace");
-renderBackupHistory();
+
+$("accountForm").onsubmit=e=>{e.preventDefault();const name=$("accountName").value.trim(),kind=$("accountKind").value,cents=Math.round(Number($("openingBalance").value)*100);
+  if(!name||!Number.isFinite(cents)||cents<0){say("请填写账户名称和有效的初始余额。",true);return}
+  if(accounts.some(a=>a.name.toLowerCase()===name.toLowerCase())){say("已有同名账户，请换一个名称。",true);return}
+  accounts.push({id:"a_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,kind,openingCents:cents,createdAt:Date.now()});
+  if(!saveFinance()){accounts.pop();say("账户没有保存成功，储存空间可能不足。",true);return}
+  $("accountForm").reset();renderAccounts();say("账户已新增。请确认初始余额正确。");
+};
+$("transferForm").onsubmit=e=>{e.preventDefault();const fromId=$("transferFrom").value,toId=$("transferTo").value,cents=Math.round(Number($("transferAmount").value)*100),date=$("transferDate").value||today();
+  const from=accounts.find(a=>a.id===fromId),to=accounts.find(a=>a.id===toId);
+  if(!from||!to||fromId===toId){$("transferMsg").textContent="请选择两个不同的账户。";return}
+  if(!Number.isFinite(cents)||cents<=0){$("transferMsg").textContent="请输入有效转账金额。";return}
+  if(liability(from)){ $("transferMsg").textContent="负债账户不能作为转出账户；偿还信用卡或贷款，请从银行账户转入负债账户。";return }
+  if(liability(to) && cents>accountBalance(to)){ $("transferMsg").textContent="转账金额超过目前负债余额。请确认欠款金额，避免产生负数负债。";return }
+  if(accountBalance(from)<cents){$("transferMsg").textContent="转出账户余额不足。";return}
+  const tx={id:"tr_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),fromId,toId,cents,date,note:$("transferNote").value.trim(),at:Date.now()};
+  transfers.push(tx);if(!saveFinance()){transfers.pop();$("transferMsg").textContent="转账没有保存成功。";return}
+  $("transferForm").reset();$("transferDate").value=today();$("transferMsg").textContent="转账已记录；不会计入收入或支出。";renderAccounts();
+};
+
+loadFinance();reset();setType("out");$("transferDate").value=today();render();
+  // Browser-native JSON backup keeps the legacy records and the new account ledger together.
+  function downloadBlob(name,blob){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  const backupButton=el("button",null,"备份 JSON");backupButton.type="button";backupButton.onclick=()=>{const legacy=JSON.parse(localStorage.getItem(LS)||'{"items":[],"budget":0}');const payload={format:"monthly-budget-backup",version:2,exportedAt:new Date().toISOString(),legacy,accounts,transfers};downloadBlob("记账本备份-"+today()+".json",new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));say("已生成包含旧交易、预算、账户和转账的 JSON 备份。请保存到 Files / iCloud Drive。")};
+  $("accountsPanel").querySelector(".row").append(backupButton);
 
 (async()=>{
   const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
@@ -215,9 +318,9 @@ renderBackupHistory();
   const [db,user]=await Promise.all([use("db"),use("user")]);
   const uid=user?await user.id():null;
   function local(){
-    col=null;
+    col=null;loadFinance();
     try{const d=JSON.parse(localStorage.getItem(LS)||"null");if(d){items=new Map(d.items);budget=d.budget||0}}catch(e){}
-    ready=true;$("budget").value=budget?(budget/100).toFixed(2):"";say("记录只保存在这个浏览器里，记得定期备份。");render();saveSnapshot("升级后首次快照");renderBackupHistory();
+    ready=true;$("budget").value=budget?(budget/100).toFixed(2):"";say("记录只保存在这个浏览器里，记得定期备份。");render();
   }
   if(!db||!uid){local();return}
   col=db.collection("data/users/"+uid);
