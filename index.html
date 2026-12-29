@@ -47,7 +47,7 @@ form{display:flex;flex-direction:column;gap:10px}
 .tx{display:flex;width:100%;gap:10px;justify-content:space-between;text-align:left;border:0;border-radius:0;padding:10px 0}
 .tx span{min-width:0;overflow-wrap:anywhere}.tx small{display:block;color:var(--muted)}
 .tx b{white-space:nowrap}
-.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.account{padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}.account small{display:block;color:var(--muted)}.account b{display:block;overflow-wrap:anywhere}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.formgrid>*{min-width:0}.pill{font-size:12px;color:var(--muted)}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.report-grid>*{min-width:0}.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.summary-box{background:var(--soft);border-radius:10px;padding:10px}.summary-box small{display:block;color:var(--muted)}.summary-box b{display:block;font-size:18px;overflow-wrap:anywhere}.percent{font-size:13px;color:var(--muted);white-space:nowrap}.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.account{padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}.account small{display:block;color:var(--muted)}.account b{display:block;overflow-wrap:anywhere}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.formgrid>*{min-width:0}.pill{font-size:12px;color:var(--muted)}
 </style>
 <main>
 <section class="card">
@@ -99,10 +99,14 @@ form{display:flex;flex-direction:column;gap:10px}
 
 <section class="card">
   <div class="row"><h2 style="margin:0">分类统计</h2><span class="msg" id="statsHint">点击分类查看明细</span></div>
+  <div class="summary-grid"><div class="summary-box"><small>本月收入总额</small><b id="statsIncomeTotal" class="num in">RM 0.00</b></div><div class="summary-box"><small>本月支出总额</small><b id="statsExpenseTotal" class="num out">RM 0.00</b></div></div>
   <div class="seg" style="margin:12px 0"><button type="button" id="statsOut" aria-pressed="true">支出分类</button><button type="button" id="statsIn" aria-pressed="false">收入分类</button></div>
+  <div class="row" style="margin-bottom:8px"><strong id="statsSelectedTotal"></strong><span class="msg">分类占所选类型总额百分比</span></div>
   <div id="stats"></div>
   <div id="categoryDetail" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"></div>
 </section>
+<section class="card"><div class="row"><h2>备份与还原</h2><span class="pill">JSON</span></div><p class="msg">备份会包含旧交易、预算、账户及转账。还原采用合并方式，不会自动删除当前资料。</p><div class="row" style="margin-top:12px;justify-content:flex-start;flex-wrap:wrap"><button id="backupJson" type="button">备份 JSON</button><button id="restoreJson" type="button">还原 JSON</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></div><p class="msg" id="backupMsg" role="status" style="margin-top:8px"></p></section>
+<section class="card"><h2>Export Financial Report</h2><p class="msg">选择期间后生成可打印的财务报告，可在 iPhone 分享／打印中保存为 PDF。</p><div class="report-grid" style="margin-top:12px"><select id="reportPeriod" aria-label="报告期间"><option value="month">单月</option><option value="quarter">季度</option><option value="h1">上半年</option><option value="h2">下半年</option><option value="year">全年</option><option value="custom">自定义日期</option></select><input id="reportYear" type="number" min="2000" max="2100" step="1" aria-label="年份"></div><div class="report-grid" id="reportMonthWrap" style="margin-top:8px"><select id="reportMonth" aria-label="月份"></select><select id="reportQuarter" aria-label="季度" hidden><option value="1">Q1（1–3月）</option><option value="2">Q2（4–6月）</option><option value="3">Q3（7–9月）</option><option value="4">Q4（10–12月）</option></select></div><div class="report-grid" id="reportCustom" hidden style="margin-top:8px"><input id="reportStart" type="date" aria-label="开始日期"><input id="reportEnd" type="date" aria-label="结束日期"></div><button id="generateReport" class="primary" type="button" style="width:100%;margin-top:12px">生成 Financial Report</button><p id="reportMsg" class="msg" role="status" style="margin-top:8px"></p></section>
 <section class="card"><div class="row"><h2>明细</h2><button id="export" hidden>导出 CSV</button></div><div id="list"></div></section>
 </main>
 <script>
@@ -189,6 +193,9 @@ function render(){
 
   const s=$("stats");s.textContent="";
   const detail=$("categoryDetail");
+  const monthIncome=rows.filter(([,t])=>t.type==="in").reduce((n,[,t])=>n+t.cents,0);
+  const monthExpense=rows.filter(([,t])=>t.type==="out").reduce((n,[,t])=>n+t.cents,0);
+  $("statsIncomeTotal").textContent=money(monthIncome);$("statsExpenseTotal").textContent=money(monthExpense);
   $("statsOut").setAttribute("aria-pressed",statsType==="out");
   $("statsIn").setAttribute("aria-pressed",statsType==="in");
   const typedRows=rows.filter(([,t])=>t.type===statsType);
@@ -196,15 +203,17 @@ function render(){
   for(const [,t] of typedRows){const v=byCategory[t.cat]||(byCategory[t.cat]={cents:0,count:0});v.cents+=t.cents;v.count++}
   const sorted=Object.entries(byCategory).sort((a,b)=>b[1].cents-a[1].cents);
   const total=sorted.reduce((sum,[,v])=>sum+v.cents,0);
+  $("statsSelectedTotal").textContent=(statsType==="out"?"支出总额：":"收入总额：")+money(total);
   if(!sorted.length)s.append(el("p","msg",statsType==="out"?"这个月还没有支出记录。":"这个月还没有收入记录。"));
   for(const [name,v] of sorted){
     const button=el("button","categoryItem");
     button.type="button";
     button.setAttribute("aria-pressed",statsCategory===name);
     const top=el("div","row");
-    top.append(el("span",null,name+" · "+v.count+" 笔"),el("b","num",money(v.cents)));
+    const pct=total?v.cents/total*100:0;
+    top.append(el("span",null,name),el("b","num",money(v.cents)+" · "+pct.toFixed(1)+"%"));
     const bar=el("div","bar"),i=el("i");
-    i.style.width=(total?v.cents/total*100:0)+"%";
+    i.style.width=pct+"%";
     bar.append(i);button.append(top,bar);
     button.onclick=()=>{statsCategory=name;render()};
     s.append(button);
@@ -253,7 +262,7 @@ async function run(fn,ok){
   if(!ready){say("记录还在载入，请稍等。",true);return}
   if(busy)return;busy=true;say("保存中…");
   try{await fn();say(ok)}
-  catch(e){say(e&&e.code==="quota_exceeded"?"储存空间满了，请先导出 CSV 再删除旧记录。":"没有保存成功，请检查网络后再试一次。",true)}
+  catch(e){say(e&&e.code==="quota_exceeded"?"储存空间满了，请先备份 JSON 并检查储存空间。":"没有保存成功，请检查网络后再试一次。",true)}
   busy=false;
 }
 
@@ -302,10 +311,77 @@ $("transferForm").onsubmit=e=>{e.preventDefault();const fromId=$("transferFrom")
 };
 
 loadFinance();reset();setType("out");$("transferDate").value=today();render();
-  // Browser-native JSON backup keeps the legacy records and the new account ledger together.
-  function downloadBlob(name,blob){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-  const backupButton=el("button",null,"备份 JSON");backupButton.type="button";backupButton.onclick=()=>{const legacy=JSON.parse(localStorage.getItem(LS)||'{"items":[],"budget":0}');const payload={format:"monthly-budget-backup",version:2,exportedAt:new Date().toISOString(),legacy,accounts,transfers};downloadBlob("记账本备份-"+today()+".json",new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));say("已生成包含旧交易、预算、账户和转账的 JSON 备份。请保存到 Files / iCloud Drive。")};
-  $("accountsPanel").querySelector(".row").append(backupButton);
+  // JSON backup + non-destructive restore (merge by record/account/transfer ID).
+  function backupPayload(){
+    // Always export the currently loaded in-memory ledger; this also captures cloud-backed records.
+    const legacy={items:[...items],budget};
+    return {format:"monthly-budget-backup",version:2,exportedAt:new Date().toISOString(),legacy,accounts,transfers};
+  }
+  $("backupJson").onclick=()=>{
+    try{const payload=backupPayload();downloadBlob("记账本备份-"+today()+".json",new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));$("backupMsg").textContent="JSON 备份已生成。请保存到 iCloud Drive 或 Files。"}
+    catch(e){$("backupMsg").textContent="备份失败，请稍后再试。"}
+  };
+  $("restoreJson").onclick=()=>$("restoreFile").click();
+  $("restoreFile").onchange=async e=>{
+    const file=e.target.files?.[0];if(!file)return;
+    try{
+      const raw=JSON.parse(await file.text());
+      const legacy=raw?.format==="monthly-budget-backup"?raw.legacy:raw;
+      if(!legacy||!Array.isArray(legacy.items)||!legacy.items.every(x=>Array.isArray(x)&&x.length===2&&x[1]&&typeof x[1]==="object"))throw new Error("invalid");
+      const incomingAccounts=raw?.format==="monthly-budget-backup"&&Array.isArray(raw.accounts)?raw.accounts:[];
+      const incomingTransfers=raw?.format==="monthly-budget-backup"&&Array.isArray(raw.transfers)?raw.transfers:[];
+      if(!confirm("准备还原备份："+legacy.items.length+" 条交易、"+incomingAccounts.length+" 个账户、"+incomingTransfers.length+" 笔转账。\n\n系统会合并资料，不会删除目前记录；同 ID 记录会以备份内容更新。继续吗？"))return;
+      const merged=new Map(items);
+      for(const [id,t] of legacy.items){if(typeof id!=="string"||!t||!Number.isFinite(Number(t.cents))||!t.date||!['in','out'].includes(t.type))throw new Error("invalid-record");merged.set(id,t)}
+      const nextBudget=Number.isFinite(Number(legacy.budget))?Number(legacy.budget):budget;
+      const accMap=new Map(accounts.map(a=>[a.id,a]));
+      for(const a of incomingAccounts){if(!a||typeof a.id!=="string"||!a.name||!['bank','cash','ewallet','credit','loan','investment'].includes(a.kind)||!Number.isFinite(Number(a.openingCents)))throw new Error("invalid-account");accMap.set(a.id,a)}
+      const trMap=new Map(transfers.map(t=>[t.id,t]));
+      for(const t of incomingTransfers){if(!t||typeof t.id!=="string"||!Number.isFinite(Number(t.cents))||!t.fromId||!t.toId||!t.date)throw new Error("invalid-transfer");trMap.set(t.id,t)}
+      // Persist to cloud when the optional DB is active; merge only, never delete existing cloud records.
+      if(col){for(const [id,t] of legacy.items)await col.doc(id).set(t);await col.doc("budget").set({cents:nextBudget});}
+      items=merged;budget=nextBudget;accounts=[...accMap.values()];transfers=[...trMap.values()];
+      if(!col&&!localSave())throw new Error("storage");
+      if(!saveFinance())throw new Error("storage");
+      $("budget").value=budget?(budget/100).toFixed(2):"";render();
+      $("backupMsg").textContent="还原完成：资料已合并，现有资料没有被删除。建议立即再备份一次。";
+    }catch(err){$("backupMsg").textContent="还原失败：文件格式不正确或储存失败。原有资料未主动删除。"}
+    finally{$("restoreFile").value=""}
+  };
+
+  // Financial report period controls.
+  const now=new Date();$("reportYear").value=now.getFullYear();
+  for(let m=1;m<=12;m++){const o=el("option",null,pad(m)+" 月");o.value=String(m);$("reportMonth").append(o)}
+  $("reportMonth").value=String(now.getMonth()+1);
+  $("reportPeriod").onchange=()=>{
+    const v=$("reportPeriod").value;
+    $("reportMonth").hidden=v!=="month";$("reportQuarter").hidden=v!=="quarter";
+    $("reportCustom").hidden=v!=="custom";$("reportMonthWrap").hidden=v==="custom";
+  };
+  function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+  function reportRange(){const y=Number($("reportYear").value),p=$("reportPeriod").value;if(!Number.isInteger(y)||y<2000||y>2100)throw new Error("year");let start,end,label;
+    if(p==="month"){const m=Number($("reportMonth").value);start=`${y}-${pad(m)}-01`;end=`${y}-${pad(m)}-${pad(new Date(y,m,0).getDate())}`;label=`${y}年${m}月`}
+    else if(p==="quarter"){const q=Number($("reportQuarter").value),m=(q-1)*3+1;start=`${y}-${pad(m)}-01`;end=`${y}-${pad(m+2)}-${pad(new Date(y,m+2,0).getDate())}`;label=`${y}年 Q${q}`}
+    else if(p==="h1"){start=`${y}-01-01`;end=`${y}-06-30`;label=`${y}年上半年`}
+    else if(p==="h2"){start=`${y}-07-01`;end=`${y}-12-31`;label=`${y}年下半年`}
+    else if(p==="year"){start=`${y}-01-01`;end=`${y}-12-31`;label=`${y}全年`}
+    else{start=$("reportStart").value;end=$("reportEnd").value;if(!start||!end||start>end)throw new Error("date");label=`${start} 至 ${end}`}
+    return {start,end,label};
+  }
+  $("generateReport").onclick=()=>{
+    try{
+      const {start,end,label}=reportRange();const rows=[...items.values()].filter(t=>t.date>=start&&t.date<=end).sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at);
+      const inc=rows.filter(t=>t.type==="in").reduce((n,t)=>n+t.cents,0),exp=rows.filter(t=>t.type==="out").reduce((n,t)=>n+t.cents,0);
+      const groups={in:{},out:{}};for(const t of rows){groups[t.type][t.cat]=(groups[t.type][t.cat]||0)+t.cents}
+      const categoryTable=kind=>Object.entries(groups[kind]).sort((a,b)=>b[1]-a[1]).map(([name,c])=>`<tr><td>${esc(name)}</td><td class="num">${money(c)}</td><td>${(c/(kind==="in"?inc:exp||1)*100).toFixed(1)}%</td></tr>`).join("")||'<tr><td colspan="3">无记录</td></tr>';
+      const txRows=rows.map(t=>`<tr><td>${esc(t.date)}</td><td>${t.type==="in"?"收入":"支出"}</td><td>${esc(t.cat)}</td><td>${esc(t.note||"")}</td><td class="num">${t.type==="in"?"+":"−"}${money(t.cents)}</td></tr>`).join("");
+      const transferRows=transfers.filter(t=>t.date>=start&&t.date<=end).map(t=>{const f=accounts.find(a=>a.id===t.fromId),to=accounts.find(a=>a.id===t.toId);return `<tr><td>${esc(t.date)}</td><td>${esc(f?.name||"账户")}</td><td>${esc(to?.name||"账户")}</td><td class="num">${money(t.cents)}</td><td>${esc(t.note||"")}</td></tr>`}).join("");
+      const currentAssets=accounts.filter(a=>!liability(a)).reduce((n,a)=>n+accountBalance(a),0),currentLiabilities=accounts.filter(liability).reduce((n,a)=>n+accountBalance(a),0);
+      const accountRows=accounts.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(({bank:"银行",cash:"现金",ewallet:"电子钱包",credit:"信用卡负债",loan:"贷款负债",investment:"投资"})[a.kind]||a.kind)}</td><td class="num">${money(accountBalance(a))}</td></tr>`).join("");
+      const report=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financial Report ${esc(label)}</title><style>body{font:14px -apple-system,BlinkMacSystemFont,"Noto Sans SC",sans-serif;color:#17231f;margin:32px;max-width:900px}h1{font-size:24px}h2{font-size:16px;margin-top:28px}p{color:#66756f}.cards{display:flex;gap:12px;margin:20px 0}.card{flex:1;border:1px solid #d9e1de;border-radius:10px;padding:14px}.card b{display:block;font-size:20px;margin-top:6px}.in{color:#08765e}.out{color:#b4432f}.num{font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;margin-top:8px}td,th{padding:8px;border-bottom:1px solid #d9e1de;text-align:left}th{background:#f1f5f3}@media print{body{margin:15mm}.cards{break-inside:avoid}h2{break-after:avoid}table{font-size:11px}button{display:none}}</style><h1>Personal Financial Report</h1><p>报告期间：${esc(label)}（${esc(start)} 至 ${esc(end)}）</p><div class="cards"><div class="card">收入总额<b class="in">${money(inc)}</b></div><div class="card">支出总额<b class="out">${money(exp)}</b></div><div class="card">净现金流<b>${money(inc-exp)}</b></div></div><h2>收入分类</h2><table><thead><tr><th>分类</th><th>金额</th><th>占收入比例</th></tr></thead><tbody>${categoryTable("in")}</tbody></table><h2>支出分类</h2><table><thead><tr><th>分类</th><th>金额</th><th>占支出比例</th></tr></thead><tbody>${categoryTable("out")}</tbody></table><h2>当前资产与负债概览（报告生成时）</h2><p>以下为生成报告当下的账户余额，并非所选历史期间的期末余额。</p><div class="cards"><div class="card">当前资产<b class="in">${money(currentAssets)}</b></div><div class="card">当前负债<b class="out">${money(currentLiabilities)}</b></div><div class="card">当前净资产<b>${money(currentAssets-currentLiabilities)}</b></div></div><table><thead><tr><th>账户</th><th>类型</th><th>当前余额</th></tr></thead><tbody>${accountRows||'<tr><td colspan="3">尚未建立账户</td></tr>'}</tbody></table><h2>交易明细</h2><table><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>备注</th><th>金额</th></tr></thead><tbody>${txRows||'<tr><td colspan="5">无记录</td></tr>'}</tbody></table><h2>账户转账（不计入收入／支出）</h2><table><thead><tr><th>日期</th><th>转出</th><th>转入</th><th>金额</th><th>备注</th></tr></thead><tbody>${transferRows||'<tr><td colspan="5">无转账</td></tr>'}</tbody></table><p>由 Monthly Budget 生成 · ${esc(today())}</p><script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></html>`;
+      const win=window.open("","_blank");if(!win){$("reportMsg").textContent="浏览器阻止了报告窗口，请允许弹出窗口后再试。";return}win.document.open();win.document.write(report);win.document.close();$("reportMsg").textContent="报告已生成。请在打印选项中选择 Save as PDF。";
+    }catch(e){$("reportMsg").textContent="请选择有效的年份和日期范围。"}
+  };
 
 (async()=>{
   const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
