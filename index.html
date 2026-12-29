@@ -47,7 +47,7 @@ form{display:flex;flex-direction:column;gap:10px}
 .tx{display:flex;width:100%;gap:10px;justify-content:space-between;text-align:left;border:0;border-radius:0;padding:10px 0}
 .tx span{min-width:0;overflow-wrap:anywhere}.tx small{display:block;color:var(--muted)}
 .tx b{white-space:nowrap}
-.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.report-grid>*{min-width:0}.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.summary-box{background:var(--soft);border-radius:10px;padding:10px}.summary-box small{display:block;color:var(--muted)}.summary-box b{display:block;font-size:18px;overflow-wrap:anywhere}.percent{font-size:13px;color:var(--muted);white-space:nowrap}.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.account{padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}.account small{display:block;color:var(--muted)}.account b{display:block;overflow-wrap:anywhere}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.formgrid>*{min-width:0}.pill{font-size:12px;color:var(--muted)}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.report-grid>*{min-width:0}.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.summary-box{background:var(--soft);border-radius:10px;padding:10px}.summary-box small{display:block;color:var(--muted)}.summary-box b{display:block;font-size:18px;overflow-wrap:anywhere}.percent{font-size:13px;color:var(--muted);white-space:nowrap}.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.account{padding:10px;border:1px solid var(--line);border-radius:10px;min-width:0}.account-group{margin-top:12px}.account-group-title{font-size:13px;color:var(--muted);font-weight:700;margin:0 0 8px}.account-type-block{margin:8px 0}.account-type-title{font-size:13px;color:var(--muted);margin:0 0 6px}.account small{display:block;color:var(--muted)}.account b{display:block;overflow-wrap:anywhere}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.formgrid>*{min-width:0}.pill{font-size:12px;color:var(--muted)}
 </style>
 <main>
 <section class="card">
@@ -63,12 +63,12 @@ form{display:flex;flex-direction:column;gap:10px}
   <div class="row"><h2 style="margin:0">账户与净资产</h2><span class="pill">自动追踪余额</span></div>
   <div class="io" style="margin-top:8px"><div><span>资产总额</span><b id="assetsTotal" class="num"></b></div><div><span>负债总额</span><b id="liabilitiesTotal" class="num out"></b></div></div>
   <div class="row" style="margin-top:12px"><span>净资产 Net Worth</span><b id="netWorth" class="num"></b></div>
-  <div id="accountList" class="account-grid" style="margin-top:12px"></div>
+  <div id="accountList" style="margin-top:12px"></div>
   <details style="margin-top:14px"><summary style="cursor:pointer">＋ 新增账户</summary>
     <form id="accountForm" style="margin-top:12px">
       <input id="accountName" maxlength="40" placeholder="账户名称，例如 Maybank" required>
-      <div class="formgrid"><select id="accountKind" aria-label="账户类型"><option value="bank">银行账户</option><option value="cash">现金</option><option value="ewallet">电子钱包</option><option value="credit">信用卡（负债）</option><option value="loan">贷款（负债）</option><option value="investment">投资账户</option></select><input id="openingBalance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="初始余额 RM" required></div>
-      <p class="msg">初始余额是开始使用本账本当天的余额。资产填现有余额；信用卡和贷款填目前欠款金额。</p>
+      <div class="formgrid"><select id="accountKind" aria-label="账户类型"></select><input id="openingBalance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="初始余额 RM" required></div>
+      <p class="msg">初始余额是开始使用本账本当天的余额。资产填现有余额；负债填目前欠款金额。</p><details><summary style="cursor:pointer">＋ 自定义账户类型</summary><div id="accountTypeForm" style="margin-top:10px"><input id="newAccountTypeName" maxlength="24" placeholder="新类型名称，例如 定期存款 / 房贷" required><div class="formgrid"><select id="newAccountTypeGroup" aria-label="类型归属"><option value="asset">资产</option><option value="liability">负债</option></select><button class="primary" id="addAccountType" type="button">增加类型</button></div><p class="msg">自定义类型会归入资产或负债，并按类型分组显示。</p></div></details>
       <button class="primary" type="submit">新增账户</button>
     </form>
   </details>
@@ -137,9 +137,21 @@ async function remove(id){
 
 
 function saveFinance(){
-  try{localStorage.setItem(FLS,JSON.stringify({accounts,transfers}));return true}catch(e){return false}
+  try{localStorage.setItem(FLS,JSON.stringify({accounts,transfers,accountTypes}));return true}catch(e){return false}
 }
-const liability=a=>a.kind==="credit"||a.kind==="loan";
+const BUILTIN_ACCOUNT_TYPES=[
+  {id:"bank",name:"银行账户",group:"asset"},{id:"cash",name:"现金",group:"asset"},
+  {id:"ewallet",name:"电子钱包",group:"asset"},{id:"investment",name:"投资账户",group:"asset"},
+  {id:"credit",name:"信用卡",group:"liability"},{id:"loan",name:"贷款",group:"liability"}
+];
+let accountTypes=BUILTIN_ACCOUNT_TYPES.map(x=>({...x}));
+const accountType=a=>accountTypes.find(t=>t.id===a.kind)||{id:a.kind,name:a.kind,group:(a.kind==="credit"||a.kind==="loan")?"liability":"asset"};
+const liability=a=>accountType(a).group==="liability";
+function renderAccountTypeOptions(){
+  const sel=$("accountKind"),old=sel.value;sel.textContent="";
+  for(const group of ["asset","liability"]){const og=document.createElement("optgroup");og.label=group==="asset"?"资产类型":"负债类型";for(const t of accountTypes.filter(x=>x.group===group)){const o=el("option",null,t.name);o.value=t.id;og.append(o)}sel.append(og)}
+  if(accountTypes.some(t=>t.id===old))sel.value=old;
+}
 function accountBalance(a){
   let value=a.openingCents||0;
   for(const t of items.values()) if(t.accountId===a.id){
@@ -153,25 +165,29 @@ function accountBalance(a){
   return value;
 }
 function renderAccounts(){
-  const list=$("accountList");list.textContent="";
-  let assets=0,liabs=0;
-  for(const a of accounts){const bal=accountBalance(a);if(liability(a))liabs+=bal;else assets+=bal;
-    const card=el("div","account"),name=el("strong",null,a.name),kind=el("small",null,({bank:"银行账户",cash:"现金",ewallet:"电子钱包",credit:"信用卡负债",loan:"贷款负债",investment:"投资账户"})[a.kind]);
-    const amount=el("b","num",money(Math.abs(bal)));amount.style.color=liability(a)?"var(--out)":"var(--in)";
-    card.append(name,kind,amount);list.append(card);
+  const list=$("accountList");list.textContent="";let assets=0,liabs=0;
+  for(const a of accounts){const bal=accountBalance(a);if(liability(a))liabs+=bal;else assets+=bal;}
+  for(const group of ["asset","liability"]){
+    const groupAccounts=accounts.filter(a=>accountType(a).group===group),section=el("section","account-group");
+    section.append(el("h3","account-group-title",group==="asset"?"资产账户":"负债账户"));
+    if(!groupAccounts.length)section.append(el("p","msg",group==="asset"?"还没有资产账户。":"还没有负债账户。"));
+    const typeIds=[...new Set(groupAccounts.map(a=>a.kind))];
+    for(const typeId of typeIds){const typed=groupAccounts.filter(a=>a.kind===typeId),block=el("div","account-type-block"),grid=el("div","account-grid");
+      block.append(el("h4","account-type-title",accountTypes.find(t=>t.id===typeId)?.name||typeId));
+      for(const a of typed){const bal=accountBalance(a),card=el("div","account");card.append(el("strong",null,a.name),el("small",null,liability(a)?"负债":"资产"));const amount=el("b","num",money(Math.abs(bal)));amount.style.color=liability(a)?"var(--out)":"var(--in)";card.append(amount);grid.append(card)}
+      block.append(grid);section.append(block);
+    }list.append(section);
   }
-  if(!accounts.length)list.append(el("p","msg","还没有账户。请先新增你的银行、现金或其他账户。"));
   $("assetsTotal").textContent=money(assets);$("liabilitiesTotal").textContent=money(liabs);$("netWorth").textContent=money(assets-liabs);$("netWorth").style.color=assets-liabs<0?"var(--out)":"var(--in)";
+  renderAccountTypeOptions();
   for(const id of ["transactionAccount","transferFrom","transferTo"]){const sel=$(id),old=sel.value;sel.textContent="";const first=el("option",null,id==="transactionAccount"?"选择账户":id==="transferFrom"?"转出账户":"转入账户");first.value="";sel.append(first);
-    for(const a of accounts){const o=el("option",null,a.name+" · "+(liability(a)?"负债":"资产"));o.value=a.id;sel.append(o)}
-    if(accounts.some(a=>a.id===old))sel.value=old;
+    for(const group of ["asset","liability"]){const og=document.createElement("optgroup");og.label=group==="asset"?"资产账户":"负债账户";for(const a of accounts.filter(a=>accountType(a).group===group)){const o=el("option",null,a.name+" · "+(liability(a)?"负债":"资产"));o.value=a.id;og.append(o)}sel.append(og)}if(accounts.some(a=>a.id===old))sel.value=old;
   }
-  const history=$("transferList");history.textContent="";
-  const recent=[...transfers].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at).slice(0,8);
+  const history=$("transferList");history.textContent="";const recent=[...transfers].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at).slice(0,8);
   if(!recent.length)history.append(el("p","msg","还没有转账记录。"));
   for(const t of recent){const from=accounts.find(a=>a.id===t.fromId),to=accounts.find(a=>a.id===t.toId),line=el("div","tx");line.append(el("span",null,(from?.name||"未知账户")+" → "+(to?.name||"未知账户")+" · "+t.date),el("b","num",money(t.cents)));history.append(line)}
 }
-function loadFinance(){try{const f=JSON.parse(localStorage.getItem(FLS)||"null");accounts=f?.accounts??JSON.parse(localStorage.getItem(ALS)||"[]");transfers=f?.transfers??JSON.parse(localStorage.getItem(TLS)||"[]");if(!Array.isArray(accounts))accounts=[];if(!Array.isArray(transfers))transfers=[]}catch(e){accounts=[];transfers=[]}}
+function loadFinance(){try{const f=JSON.parse(localStorage.getItem(FLS)||"null");accounts=f?.accounts??JSON.parse(localStorage.getItem(ALS)||"[]");transfers=f?.transfers??JSON.parse(localStorage.getItem(TLS)||"[]");accountTypes=Array.isArray(f?.accountTypes)?[...BUILTIN_ACCOUNT_TYPES,...f.accountTypes.filter(t=>t&&typeof t.id==="string"&&!BUILTIN_ACCOUNT_TYPES.some(b=>b.id===t.id)&&["asset","liability"].includes(t.group)&&typeof t.name==="string")]:BUILTIN_ACCOUNT_TYPES.map(x=>({...x}));if(!Array.isArray(accounts))accounts=[];if(!Array.isArray(transfers))transfers=[]}catch(e){accounts=[];transfers=[]}}
 
 function renderCats(){
   const box=$("cats");box.textContent="";
@@ -291,6 +307,12 @@ $("statsOut").onclick=()=>{statsType="out";statsCategory=null;render()};
 $("statsIn").onclick=()=>{statsType="in";statsCategory=null;render()};
 
 
+$("addAccountType").onclick=()=>{const name=$("newAccountTypeName").value.trim(),group=$("newAccountTypeGroup").value;
+  if(!name){say("请输入账户类型名称。",true);return}if(accountTypes.some(t=>t.name.toLowerCase()===name.toLowerCase())){say("这个账户类型已经存在。",true);return}
+  const id="custom_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);accountTypes.push({id,name,group});
+  if(!saveFinance()){accountTypes.pop();say("类型没有保存成功，请稍后再试。",true);return}
+  $("newAccountTypeName").value="";renderAccounts();say("自定义账户类型已增加。");
+};
 $("accountForm").onsubmit=e=>{e.preventDefault();const name=$("accountName").value.trim(),kind=$("accountKind").value,cents=Math.round(Number($("openingBalance").value)*100);
   if(!name||!Number.isFinite(cents)||cents<0){say("请填写账户名称和有效的初始余额。",true);return}
   if(accounts.some(a=>a.name.toLowerCase()===name.toLowerCase())){say("已有同名账户，请换一个名称。",true);return}
@@ -315,7 +337,7 @@ loadFinance();reset();setType("out");$("transferDate").value=today();render();
   function backupPayload(){
     // Always export the currently loaded in-memory ledger; this also captures cloud-backed records.
     const legacy={items:[...items],budget};
-    return {format:"monthly-budget-backup",version:2,exportedAt:new Date().toISOString(),legacy,accounts,transfers};
+    return {format:"monthly-budget-backup",version:3,exportedAt:new Date().toISOString(),legacy,accounts,transfers,accountTypes};
   }
   $("backupJson").onclick=()=>{
     try{const payload=backupPayload();downloadBlob("记账本备份-"+today()+".json",new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));$("backupMsg").textContent="JSON 备份已生成。请保存到 iCloud Drive 或 Files。"}
@@ -330,17 +352,20 @@ loadFinance();reset();setType("out");$("transferDate").value=today();render();
       if(!legacy||!Array.isArray(legacy.items)||!legacy.items.every(x=>Array.isArray(x)&&x.length===2&&x[1]&&typeof x[1]==="object"))throw new Error("invalid");
       const incomingAccounts=raw?.format==="monthly-budget-backup"&&Array.isArray(raw.accounts)?raw.accounts:[];
       const incomingTransfers=raw?.format==="monthly-budget-backup"&&Array.isArray(raw.transfers)?raw.transfers:[];
+      const incomingTypes=raw?.format==="monthly-budget-backup"&&Array.isArray(raw.accountTypes)?raw.accountTypes:[];
       if(!confirm("准备还原备份："+legacy.items.length+" 条交易、"+incomingAccounts.length+" 个账户、"+incomingTransfers.length+" 笔转账。\n\n系统会合并资料，不会删除目前记录；同 ID 记录会以备份内容更新。继续吗？"))return;
       const merged=new Map(items);
       for(const [id,t] of legacy.items){if(typeof id!=="string"||!t||!Number.isFinite(Number(t.cents))||!t.date||!['in','out'].includes(t.type))throw new Error("invalid-record");merged.set(id,t)}
       const nextBudget=Number.isFinite(Number(legacy.budget))?Number(legacy.budget):budget;
       const accMap=new Map(accounts.map(a=>[a.id,a]));
-      for(const a of incomingAccounts){if(!a||typeof a.id!=="string"||!a.name||!['bank','cash','ewallet','credit','loan','investment'].includes(a.kind)||!Number.isFinite(Number(a.openingCents)))throw new Error("invalid-account");accMap.set(a.id,a)}
+      for(const a of incomingAccounts){if(!a||typeof a.id!=="string"||!a.name||typeof a.kind!=="string"||!Number.isFinite(Number(a.openingCents)))throw new Error("invalid-account");accMap.set(a.id,a)}
+      const typeMap=new Map(accountTypes.map(t=>[t.id,t]));
+      for(const t of incomingTypes){if(!t||typeof t.id!=="string"||typeof t.name!=="string"||!["asset","liability"].includes(t.group))throw new Error("invalid-type");typeMap.set(t.id,t)}
       const trMap=new Map(transfers.map(t=>[t.id,t]));
       for(const t of incomingTransfers){if(!t||typeof t.id!=="string"||!Number.isFinite(Number(t.cents))||!t.fromId||!t.toId||!t.date)throw new Error("invalid-transfer");trMap.set(t.id,t)}
       // Persist to cloud when the optional DB is active; merge only, never delete existing cloud records.
       if(col){for(const [id,t] of legacy.items)await col.doc(id).set(t);await col.doc("budget").set({cents:nextBudget});}
-      items=merged;budget=nextBudget;accounts=[...accMap.values()];transfers=[...trMap.values()];
+      items=merged;budget=nextBudget;accounts=[...accMap.values()];transfers=[...trMap.values()];accountTypes=[...typeMap.values()];
       if(!col&&!localSave())throw new Error("storage");
       if(!saveFinance())throw new Error("storage");
       $("budget").value=budget?(budget/100).toFixed(2):"";render();
@@ -377,7 +402,7 @@ loadFinance();reset();setType("out");$("transferDate").value=today();render();
       const txRows=rows.map(t=>`<tr><td>${esc(t.date)}</td><td>${t.type==="in"?"收入":"支出"}</td><td>${esc(t.cat)}</td><td>${esc(t.note||"")}</td><td class="num">${t.type==="in"?"+":"−"}${money(t.cents)}</td></tr>`).join("");
       const transferRows=transfers.filter(t=>t.date>=start&&t.date<=end).map(t=>{const f=accounts.find(a=>a.id===t.fromId),to=accounts.find(a=>a.id===t.toId);return `<tr><td>${esc(t.date)}</td><td>${esc(f?.name||"账户")}</td><td>${esc(to?.name||"账户")}</td><td class="num">${money(t.cents)}</td><td>${esc(t.note||"")}</td></tr>`}).join("");
       const currentAssets=accounts.filter(a=>!liability(a)).reduce((n,a)=>n+accountBalance(a),0),currentLiabilities=accounts.filter(liability).reduce((n,a)=>n+accountBalance(a),0);
-      const accountRows=accounts.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(({bank:"银行",cash:"现金",ewallet:"电子钱包",credit:"信用卡负债",loan:"贷款负债",investment:"投资"})[a.kind]||a.kind)}</td><td class="num">${money(accountBalance(a))}</td></tr>`).join("");
+      const accountRows=accounts.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc((accountTypes.find(t=>t.id===a.kind)?.name||a.kind))}</td><td class="num">${money(accountBalance(a))}</td></tr>`).join("");
       const report=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financial Report ${esc(label)}</title><style>body{font:14px -apple-system,BlinkMacSystemFont,"Noto Sans SC",sans-serif;color:#17231f;margin:32px;max-width:900px}h1{font-size:24px}h2{font-size:16px;margin-top:28px}p{color:#66756f}.cards{display:flex;gap:12px;margin:20px 0}.card{flex:1;border:1px solid #d9e1de;border-radius:10px;padding:14px}.card b{display:block;font-size:20px;margin-top:6px}.in{color:#08765e}.out{color:#b4432f}.num{font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;margin-top:8px}td,th{padding:8px;border-bottom:1px solid #d9e1de;text-align:left}th{background:#f1f5f3}@media print{body{margin:15mm}.cards{break-inside:avoid}h2{break-after:avoid}table{font-size:11px}button{display:none}}</style><h1>Personal Financial Report</h1><p>报告期间：${esc(label)}（${esc(start)} 至 ${esc(end)}）</p><div class="cards"><div class="card">收入总额<b class="in">${money(inc)}</b></div><div class="card">支出总额<b class="out">${money(exp)}</b></div><div class="card">净现金流<b>${money(inc-exp)}</b></div></div><h2>收入分类</h2><table><thead><tr><th>分类</th><th>金额</th><th>占收入比例</th></tr></thead><tbody>${categoryTable("in")}</tbody></table><h2>支出分类</h2><table><thead><tr><th>分类</th><th>金额</th><th>占支出比例</th></tr></thead><tbody>${categoryTable("out")}</tbody></table><h2>当前资产与负债概览（报告生成时）</h2><p>以下为生成报告当下的账户余额，并非所选历史期间的期末余额。</p><div class="cards"><div class="card">当前资产<b class="in">${money(currentAssets)}</b></div><div class="card">当前负债<b class="out">${money(currentLiabilities)}</b></div><div class="card">当前净资产<b>${money(currentAssets-currentLiabilities)}</b></div></div><table><thead><tr><th>账户</th><th>类型</th><th>当前余额</th></tr></thead><tbody>${accountRows||'<tr><td colspan="3">尚未建立账户</td></tr>'}</tbody></table><h2>交易明细</h2><table><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>备注</th><th>金额</th></tr></thead><tbody>${txRows||'<tr><td colspan="5">无记录</td></tr>'}</tbody></table><h2>账户转账（不计入收入／支出）</h2><table><thead><tr><th>日期</th><th>转出</th><th>转入</th><th>金额</th><th>备注</th></tr></thead><tbody>${transferRows||'<tr><td colspan="5">无转账</td></tr>'}</tbody></table><p>由 Monthly Budget 生成 · ${esc(today())}</p><script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></html>`;
       const win=window.open("","_blank");if(!win){$("reportMsg").textContent="浏览器阻止了报告窗口，请允许弹出窗口后再试。";return}win.document.open();win.document.write(report);win.document.close();$("reportMsg").textContent="报告已生成。请在打印选项中选择 Save as PDF。";
     }catch(e){$("reportMsg").textContent="请选择有效的年份和日期范围。"}
